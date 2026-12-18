@@ -26,3 +26,6 @@ sbom-cyclonedx.json
 # OS / Editor
 .DS_Store
 Thumbs.db
+
+# Local engineering/interview docs (kept locally, excluded from GitHub)
+docs/

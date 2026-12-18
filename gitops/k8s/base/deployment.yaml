@@ -44,7 +44,7 @@ spec:
               app: orderflow-service
       containers:
         - name: orderflow-service
-          image: ghcr.io/example-org/orderflow-service:latest
+          image: ghcr.io/rohit-paneru/orderflow/orderflow-service:latest
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

@@ -6,7 +6,7 @@ metadata:
 spec:
   description: OrderFlow Zero-Downtime GitOps Project
   sourceRepos:
-    - 'https://github.com/example-org/orderflow-gitops.git'
+    - 'https://github.com/rohit-paneru/orderflow.git'
   destinations:
     - namespace: 'orderflow-dev'
       server: 'https://kubernetes.default.svc'

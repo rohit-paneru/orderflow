@@ -45,13 +45,6 @@ flowchart LR
 
 ---
 
-## Deep-Dive Documentation (Product-Company Level)
-
-- **[Architecture & Algorithms Handbook](docs/ARCHITECTURE_AND_ALGORITHMS_HANDBOOK.md)** — Detailed mathematical & internals explanations of every algorithm across the app, Terraform DAG, Docker OverlayFS, Trivy, Kubernetes scheduler/HPA/kube-proxy, ArgoCD 3-way diff, PromQL `histogram_quantile()`, TSDB Gorilla compression, and incident runbooks.
-- **[Recruiter & Interview Cheat Sheet](docs/RECRUITER_INTERVIEW_CHEATSHEET.md)** — Resume bullets, 60-second pitch, and answers to top DevOps/SRE interview questions.
-
----
-
 ## Quick Start (Local Verification)
 
 ### 1. Run Unit & Integration Tests

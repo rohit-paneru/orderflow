@@ -6,6 +6,6 @@ resources:
 patches:
   - path: patch-deployment.yaml
 images:
-  - name: ghcr.io/example-org/orderflow-service
-    newName: ghcr.io/example-org/orderflow-service
+  - name: ghcr.io/rohit-paneru/orderflow/orderflow-service
+    newName: ghcr.io/rohit-paneru/orderflow/orderflow-service
     newTag: sha-000000000000

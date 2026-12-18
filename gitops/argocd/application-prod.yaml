@@ -8,7 +8,7 @@ metadata:
 spec:
   project: orderflow-platform
   source:
-    repoURL: https://github.com/example-org/orderflow-gitops.git
+    repoURL: https://github.com/rohit-paneru/orderflow.git
     targetRevision: main
     path: gitops/k8s/overlays/prod
   destination:

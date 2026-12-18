@@ -17,7 +17,7 @@ groups:
         annotations:
           summary: "OrderFlow HTTP 5xx error rate > 1% ({{ $value | humanizePercentage }})"
           description: "5xx error ratio exceeded 1% for 2 consecutive minutes. Triggering Slack/email escalation."
-          runbook_url: "https://github.com/example-org/orderflow-gitops/blob/main/docs/ARCHITECTURE_AND_ALGORITHMS_HANDBOOK.md#incident-runbooks"
+          runbook_url: "https://github.com/rohit-paneru/orderflow#readme"
 
       # 2. Multi-window Multi-burn-rate SLO alert (99.9% availability target -> 0.1% error budget)
       - alert: ErrorBudgetFastBurn
