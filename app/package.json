@@ -1,0 +1,15 @@
+{
+  "name": "orderflow-service",
+  "version": "1.0.0",
+  "description": "Production-grade microservice with Prometheus metrics, Token Bucket rate limiting, Circuit Breaker, Exponential Backoff with Full Jitter, and Kubernetes graceful shutdown.",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT"
+}

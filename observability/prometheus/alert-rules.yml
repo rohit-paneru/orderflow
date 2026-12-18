@@ -1,0 +1,90 @@
+groups:
+  - name: orderflow-sre-alerts
+    rules:
+      # 1. Core requirement: Error rate exceeds 1% over 5 minutes
+      - alert: HighHttpErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_requests_total[5m])), 1e-9)
+          ) > 0.01
+          and sum(rate(http_requests_total[5m])) > 0.1
+        for: 2m
+        labels:
+          severity: critical
+          service: orderflow-service
+        annotations:
+          summary: "OrderFlow HTTP 5xx error rate > 1% ({{ $value | humanizePercentage }})"
+          description: "5xx error ratio exceeded 1% for 2 consecutive minutes. Triggering Slack/email escalation."
+          runbook_url: "https://github.com/example-org/orderflow-gitops/blob/main/docs/ARCHITECTURE_AND_ALGORITHMS_HANDBOOK.md#incident-runbooks"
+
+      # 2. Multi-window Multi-burn-rate SLO alert (99.9% availability target -> 0.1% error budget)
+      - alert: ErrorBudgetFastBurn
+        expr: |
+          (
+            sum(rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 1e-9) > (14.4 * 0.001)
+          )
+          and
+          (
+            sum(rate(http_requests_total{status=~"5.."}[1h])) / clamp_min(sum(rate(http_requests_total[1h])), 1e-9) > (14.4 * 0.001)
+          )
+        for: 2m
+        labels:
+          severity: critical
+          slo: availability
+        annotations:
+          summary: "Fast error budget burn detected (14.4x burn rate)"
+          description: "At current error rate, the 30-day error budget will be exhausted in ~2 days."
+
+      # 3. CPU Saturation Alert (Container CPU utilization > 85% of Kubernetes CPU limit)
+      - alert: HighPodCpuUtilization
+        expr: |
+          (
+            sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=~"orderflow.*",container="orderflow-service"}[5m]))
+            /
+            sum by (pod) (kube_pod_container_resource_limits{namespace=~"orderflow.*",container="orderflow-service",resource="cpu"})
+          ) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          service: orderflow-service
+        annotations:
+          summary: "CPU usage above 85% on pod {{ $labels.pod }}"
+          description: "Pod CPU usage is {{ $value | humanizePercentage }} of its cgroup limit; CFS throttling may increase tail latency."
+
+      # 4. Tail Latency (p95 > 250ms)
+      - alert: HighP95Latency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket[5m]))
+          ) > 0.25
+        for: 3m
+        labels:
+          severity: warning
+          service: orderflow-service
+        annotations:
+          summary: "OrderFlow p95 latency > 250ms (current: {{ $value | humanizeDuration }})"
+          description: "95th percentile HTTP request duration breached 250ms SLO threshold."
+
+      # 5. Circuit Breaker Tripped OPEN
+      - alert: CircuitBreakerOpen
+        expr: circuit_breaker_state{dependency="payment-gateway"} == 2
+        for: 1m
+        labels:
+          severity: critical
+          service: orderflow-service
+        annotations:
+          summary: "Circuit breaker OPEN for {{ $labels.dependency }}"
+          description: "Downstream payment-gateway failed consecutive health checks; requests are failing fast with 503."
+
+      # 6. Kubernetes Pod CrashLoopBackOff
+      - alert: PodCrashLooping
+        expr: rate(kube_pod_container_status_restarts_total{namespace=~"orderflow.*"}[15m]) * 60 > 0.2
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Pod {{ $labels.pod }} is crash-looping"
+          description: "Container restarted multiple times in the last 15 minutes."

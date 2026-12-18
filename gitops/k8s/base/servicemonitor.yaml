@@ -1,0 +1,16 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: orderflow-service-monitor
+  namespace: orderflow
+  labels:
+    app: orderflow-service
+spec:
+  selector:
+    matchLabels:
+      app: orderflow-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 5s

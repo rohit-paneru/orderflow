@@ -1,0 +1,28 @@
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars.local
+override.tf
+override.tf.json
+
+# Node.js
+node_modules/
+npm-debug.log*
+coverage/
+
+# Secrets & local env
+.env
+.env.*
+*.pem
+*.key
+
+# Security / build artifacts
+trivy-results.sarif
+sbom-cyclonedx.json
+
+# OS / Editor
+.DS_Store
+Thumbs.db

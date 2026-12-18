@@ -1,0 +1,50 @@
+name: Infrastructure & GitOps Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'infra/**'
+      - 'gitops/**'
+      - 'observability/**'
+
+jobs:
+  terraform-checks:
+    name: Terraform Format & Validate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.8'
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+
+      - name: Initialize without backend
+        run: terraform init -backend=false
+
+      - name: Validate configuration
+        run: terraform validate
+
+  kubernetes-manifest-checks:
+    name: Kustomize Build & Schema Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kubeconform
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz
+          sudo mv kubeconform /usr/local/bin/
+
+      - name: Render & validate dev and prod Kustomize overlays
+        run: |
+          mkdir -p /tmp/rendered
+          kubectl kustomize gitops/k8s/overlays/dev > /tmp/rendered/dev.yaml
+          kubectl kustomize gitops/k8s/overlays/prod > /tmp/rendered/prod.yaml
+          kubeconform -strict -ignore-missing-schemas -summary /tmp/rendered/dev.yaml /tmp/rendered/prod.yaml

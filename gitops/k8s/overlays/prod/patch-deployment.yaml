@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orderflow-service
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: orderflow-service
+          env:
+            - name: APP_ENV
+              value: "prod"
+            - name: ENABLE_CHAOS
+              value: "false"
+          resources:
+            requests:
+              cpu: "200m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"

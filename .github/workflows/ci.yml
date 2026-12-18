@@ -1,0 +1,155 @@
+name: CI/CD GitOps Pipeline
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - '.github/workflows/ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+
+permissions:
+  contents: write
+  packages: write
+  security-events: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}/orderflow-service
+
+jobs:
+  unit-and-integration-tests:
+    name: Test & Static Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.11.1'
+
+      - name: Run unit and integration tests
+        working-directory: app
+        run: npm test
+
+  build-scan-and-push:
+    name: Build, Trivy Security Scan & Push
+    needs: unit-and-integration-tests
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.sha_tag }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Compute immutable image tag
+        id: meta
+        run: |
+          SHORT_SHA="${GITHUB_SHA::12}"
+          echo "sha_tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build local image for Trivy security gate (before push!)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app
+          file: ./app/Dockerfile
+          load: true
+          push: false
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.sha_tag }}
+          build-args: |
+            APP_VERSION=1.0.${{ github.run_number }}
+            GIT_SHA=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Run Trivy vulnerability scanner (block HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.sha_tag }}
+          format: sarif
+          output: trivy-results.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Upload Trivy SARIF report to GitHub Security tab
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-results.sarif
+
+      - name: Generate CycloneDX SBOM artifact
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.sha_tag }}
+          format: cyclonedx
+          output: sbom-cyclonedx.json
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ steps.meta.outputs.sha_tag }}
+          path: sbom-cyclonedx.json
+
+      - name: Push verified immutable image to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app
+          file: ./app/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.sha_tag }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+          build-args: |
+            APP_VERSION=1.0.${{ github.run_number }}
+            GIT_SHA=${{ github.sha }}
+          cache-from: type=gha
+
+  gitops-manifest-update:
+    name: Update GitOps Manifest (Pull-Based CD Trigger)
+    needs: build-scan-and-push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update Kustomize dev & prod image tag
+        env:
+          NEW_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.build-scan-and-push.outputs.image_tag }}
+        run: |
+          sed -i "s|newName: .*|newName: ${REGISTRY}/${IMAGE_NAME}|g" gitops/k8s/overlays/dev/kustomization.yaml
+          sed -i "s|newTag: .*|newTag: ${{ needs.build-scan-and-push.outputs.image_tag }}|g" gitops/k8s/overlays/dev/kustomization.yaml
+          sed -i "s|newName: .*|newName: ${REGISTRY}/${IMAGE_NAME}|g" gitops/k8s/overlays/prod/kustomization.yaml
+          sed -i "s|newTag: .*|newTag: ${{ needs.build-scan-and-push.outputs.image_tag }}|g" gitops/k8s/overlays/prod/kustomization.yaml
+
+      - name: Commit and push GitOps tag bump (triggers ArgoCD sync)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gitops/k8s/overlays/dev/kustomization.yaml gitops/k8s/overlays/prod/kustomization.yaml
+          if git diff --cached --quiet; then
+            echo "No manifest changes to commit."
+            exit 0
+          fi
+          git commit -m "chore(gitops): deploy orderflow-service ${{ needs.build-scan-and-push.outputs.image_tag }} [skip ci]"
+          git push

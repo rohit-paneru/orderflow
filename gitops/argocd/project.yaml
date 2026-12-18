@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: orderflow-platform
+  namespace: argocd
+spec:
+  description: OrderFlow Zero-Downtime GitOps Project
+  sourceRepos:
+    - 'https://github.com/example-org/orderflow-gitops.git'
+  destinations:
+    - namespace: 'orderflow-dev'
+      server: 'https://kubernetes.default.svc'
+    - namespace: 'orderflow-prod'
+      server: 'https://kubernetes.default.svc'
+  clusterResourceWhitelist:
+    - group: ''
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: '*'
+      kind: '*'
